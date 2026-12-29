@@ -1,0 +1,148 @@
+#!/bin/bash
+# OMEN Control Whitelisted Privileged Helper
+# Installed to /usr/local/libexec/omen-control-helper (root:wheel 0755)
+# Strictly validates every argument against regex whitelists; zero eval.
+set -euo pipefail
+
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+IFS=$'\n\t'
+
+# Resolve gpumux.sh cleanly (override with OMEN_GPUMUX_PATH or install to /usr/local/bin/gpumux)
+resolve_gpumux() {
+    local cand
+    for cand in \
+        "${OMEN_GPUMUX_PATH:-}" \
+        "/usr/local/bin/gpumux" \
+        "/usr/local/libexec/gpumux.sh"; do
+        if [[ -n "${cand}" && -x "${cand}" ]]; then
+            echo "${cand}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+die() {
+    echo "ERROR: $1" >&2
+    exit 1
+}
+
+reset_ec_fan_auto_verified() {
+    local current=""
+    current="$(/usr/sbin/sysctl -n kern.ecfan 2>/dev/null || true)"
+    if [[ -z "${current}" ]]; then
+        echo "WARN: kern.ecfan unavailable, skipping fan reset" >&2
+        return 0
+    fi
+    if [[ "${current}" != *"manual=1"* ]]; then
+        echo "INFO: EC fan already in auto mode"
+        return 0
+    fi
+
+    local attempt
+    for attempt in 1 2 3; do
+        /usr/sbin/sysctl -w kern.ecfan_set=auto >/dev/null 2>&1 || true
+        /bin/sleep 0.15
+        current="$(/usr/sbin/sysctl -n kern.ecfan 2>/dev/null || true)"
+        if [[ "${current}" != *"manual=1"* ]]; then
+            echo "INFO: EC fan verified reset to auto on attempt ${attempt}"
+            return 0
+        fi
+    done
+    echo "WARN: EC fan still reports manual=1 after 3 attempts" >&2
+    return 1
+}
+
+cmd="${1:-}"
+case "${cmd}" in
+    status)
+        echo "helper=ok"
+        echo "ecfan=$(/usr/sbin/sysctl -n kern.ecfan 2>/dev/null || echo unavailable)"
+        echo "lidwake=$(/usr/sbin/sysctl -n kern.s0halt_lidwake 2>/dev/null || echo unavailable)"
+        echo "dgpu_off=$(/usr/sbin/sysctl -n kern.s0halt_dgpu_off 2>/dev/null || echo unavailable)"
+        exit 0
+        ;;
+
+    set-cppc)
+        [[ $# -eq 2 ]] || die "usage: set-cppc <min:max:epp>"
+        arg="$2"
+        [[ "${arg}" =~ ^([0-9]{1,3}):([0-9]{1,3}):([0-9]{1,3})$ ]] || die "invalid cppc format"
+        min_p="${BASH_REMATCH[1]}"
+        max_p="${BASH_REMATCH[2]}"
+        epp="${BASH_REMATCH[3]}"
+        (( min_p >= 37 && min_p <= 226 )) || die "min_p out of range"
+        (( max_p >= min_p && max_p <= 236 )) || die "max_p out of range"
+        (( epp >= 0 && epp <= 255 )) || die "epp out of range"
+        /usr/sbin/sysctl -w "kern.cppc_set=${min_p}:${max_p}:${epp}" >/dev/null
+        ;;
+
+    set-ecpl)
+        [[ $# -eq 2 ]] || die "usage: set-ecpl <15..55|reset>"
+        arg="$2"
+        if [[ "${arg}" == "reset" ]]; then
+            /usr/sbin/sysctl -w "kern.ecpl_set=reset" >/dev/null
+        elif [[ "${arg}" =~ ^[0-9]{2}$ ]] && (( arg >= 15 && arg <= 55 )); then
+            /usr/sbin/sysctl -w "kern.ecpl_set=${arg}" >/dev/null
+        else
+            die "invalid ecpl value (allowed: 15..55 or reset)"
+        fi
+        ;;
+
+    set-fan-auto)
+        [[ $# -eq 1 ]] || die "usage: set-fan-auto"
+        reset_ec_fan_auto_verified
+        ;;
+
+    set-fan-manual)
+        [[ $# -eq 2 ]] || die "usage: set-fan-manual <0..100>"
+        arg="$2"
+        [[ "${arg}" =~ ^[0-9]{1,3}$ ]] && (( arg >= 0 && arg <= 100 )) || die "invalid fan pct (0..100)"
+        if (( arg == 0 )); then
+            if /usr/sbin/sysctl -n kern.fanhb >/dev/null 2>&1; then
+                /usr/sbin/sysctl -w "kern.ecfan_set=0" >/dev/null
+            else
+                reset_ec_fan_auto_verified
+            fi
+        else
+            /usr/sbin/sysctl -w "kern.ecfan_set=${arg}" >/dev/null
+        fi
+        ;;
+
+    set-lidwake)
+        [[ $# -eq 2 ]] || die "usage: set-lidwake <0|1>"
+        arg="$2"
+        [[ "${arg}" =~ ^[01]$ ]] || die "invalid lidwake value (0|1)"
+        /usr/sbin/sysctl -w "kern.s0halt_lidwake=${arg}" >/dev/null
+        readback="$(/usr/sbin/sysctl -n kern.s0halt_lidwake 2>/dev/null || echo "")"
+        [[ "${readback}" == "${arg}" ]] || die "lidwake readback mismatch (${readback})"
+        ;;
+
+    set-dgpu-off)
+        [[ $# -eq 2 ]] || die "usage: set-dgpu-off <0|1>"
+        arg="$2"
+        [[ "${arg}" =~ ^[01]$ ]] || die "invalid dgpu-off value (0|1)"
+        /usr/sbin/sysctl -w "kern.s0halt_dgpu_off=${arg}" >/dev/null
+        readback="$(/usr/sbin/sysctl -n kern.s0halt_dgpu_off 2>/dev/null || echo "")"
+        [[ "${readback}" == "${arg}" ]] || die "dgpu-off readback mismatch (${readback})"
+        ;;
+
+    switch-gpu)
+        [[ $# -eq 2 ]] || die "usage: switch-gpu <igpu|discrete|hybrid>"
+        mode="$2"
+        [[ "${mode}" =~ ^(igpu|discrete|hybrid)$ ]] || die "invalid gpu mode"
+        GPUMUX_PATH="$(resolve_gpumux)" || die "gpumux.sh not found (install gpumux-610m-macos to /usr/local/bin/gpumux or set OMEN_GPUMUX_PATH)"
+
+        # Step 1: Switch EFI/NVRAM via gpumux.sh and strictly verify exit code 0
+        /bin/bash "${GPUMUX_PATH}" switch "${mode}"
+
+        # Step 2: Reset EC fan back to auto and verify readback BEFORE reboot
+        reset_ec_fan_auto_verified || true
+
+        # Step 3: Trigger cold reboot
+        /sbin/shutdown -r now "OMEN Control GPU mode switch to ${mode}"
+        ;;
+
+    *)
+        die "unknown subcommand (allowed: status|set-cppc|set-ecpl|set-fan-auto|set-fan-manual|set-lidwake|set-dgpu-off|switch-gpu)"
+        ;;
+esac

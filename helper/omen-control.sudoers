@@ -1,0 +1,5 @@
+# OMEN Control least-privilege sudoers template
+# Installed to /etc/sudoers.d/omen-control (root:wheel 0440) by install.sh
+# Validated with `visudo -cf` before deployment.
+# Note: install.sh automatically substitutes the active console username.
+<YOUR_USERNAME> ALL=(root) NOPASSWD: /usr/local/libexec/omen-control-helper

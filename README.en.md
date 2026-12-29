@@ -44,7 +44,7 @@ Zero Electron / zero WebView. Unifies **CPU CPPC frequency ceiling & EC power li
 
 ## Build & Install
 
-> **Prebuilt Binary**: Download `OMEN-Control-v1.0.0-macos26-x86_64.zip` from [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases), unzip, and run `sudo bash install.sh install` directly (no Xcode required). To build from source:
+> **Prebuilt Binary**: Download `OMEN-Control-v1.0.1-macos26-x86_64.zip` from [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases), unzip, and run `sudo bash install.sh install` directly (no Xcode required). To build from source:
 
 ```bash
 # 1. Build app + WidgetKit extension + macOS 26 Light/Dark/Clear icons

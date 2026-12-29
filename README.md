@@ -65,7 +65,7 @@
 
 ## 快速构建与安装
 
-> **直接下载预编译版本**：前往 [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases) 下载 `OMEN-Control-v1.0.0-macos26-x86_64.zip` 解压后，直接执行 `sudo bash install.sh install` 即可（无需 Xcode）。如需从源码构建，请按以下步骤执行：
+> **直接下载预编译版本**：前往 [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases) 下载 `OMEN-Control-v1.0.1-macos26-x86_64.zip` 解压后，直接执行 `sudo bash install.sh install` 即可（无需 Xcode）。如需从源码构建，请按以下步骤执行：
 
 ```bash
 # 1. 编译主程序 + WidgetKit 小组件 + macOS 26 三外观液态玻璃图标（ad-hoc 签名）

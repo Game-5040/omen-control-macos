@@ -723,7 +723,7 @@ final class AppStore: ObservableObject {
                 telemetry.cpuFreqGHz = 2.18
                 telemetry.ec0xBAHex = "0x01 (正常)"
             }
-            showToast(runtimeMode == .readOnly ? "只读模式：已拦截节能档写入" : "已切换节能档（25W / 2.18 GHz）")
+            showToast(runtimeMode == .readOnly ? "只读模式：已拦截节能档写入" : "已切换节能档（35W / 2.52 GHz）")
         case .fanLocked:
             if runtimeMode != .readOnly {
                 selectFanMode(.auto)

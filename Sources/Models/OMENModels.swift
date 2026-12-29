@@ -60,8 +60,8 @@ enum PerfProfile: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var defaultEPP: Int {
         switch self {
-        case .eco: return 220
-        case .office: return 170
+        case .eco: return 192
+        case .office: return 160
         case .balanced: return 128
         case .turbo: return 32
         }
@@ -69,9 +69,9 @@ enum PerfProfile: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var defaultPowerLimitW: Int {
         switch self {
-        case .eco: return 25
-        case .office: return 35
-        case .balanced: return 45
+        case .eco: return 35       // 9955HX IOD + 610M floor ~24-28W; <30W chokes CPU to 0.61 GHz
+        case .office: return 42
+        case .balanced: return 48
         case .turbo: return 55
         }
     }
@@ -216,7 +216,7 @@ enum SystemAlertKind: String, Identifiable, Equatable, Sendable {
     var primaryActionLabel: String {
         switch self {
         case .overheat: return "拉满双风扇 + 降回均衡"
-        case .ocpcThrottle: return "切节能档（25W / 2.18GHz）"
+        case .ocpcThrottle: return "切节能档（35W / 2.52GHz）"
         case .fanLocked: return "恢复 EC 自动控制"
         }
     }

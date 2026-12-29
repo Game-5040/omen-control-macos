@@ -44,6 +44,8 @@ Zero Electron / zero WebView. Unifies **CPU CPPC frequency ceiling & EC power li
 
 ## Build & Install
 
+> **Prebuilt Binary**: Download `OMEN-Control-v1.0.0-macos26-x86_64.zip` from [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases), unzip, and run `sudo bash install.sh install` directly (no Xcode required). To build from source:
+
 ```bash
 # 1. Build app + WidgetKit extension + macOS 26 Light/Dark/Clear icons
 bash build.sh
@@ -61,12 +63,20 @@ bash install.sh upgrade
 sudo bash install.sh rollback
 ```
 
-## Related Projects & Credits
+## Ecosystem Integration (Game-5040 Suite)
 
-- Full HP OMEN 16 (8F06) macOS 26 guide: [**`Game-5040/hackintosh-hp-8f06-macos26`**](https://github.com/Game-5040/hackintosh-hp-8f06-macos26)
-- Zero-BIOS 3-mode GPU MUX switcher & 610M patches: [**`Game-5040/gpumux-610m-macos`**](https://github.com/Game-5040/gpumux-610m-macos)
-- S0ix `<10 W` true CC6 sleep & fan-off: [**`Game-5040/s0ix-sleep-macos`**](https://github.com/Game-5040/s0ix-sleep-macos)
-- RTX 5070 temperature kext: [**`Game-5040/gputemp-macos`**](https://github.com/Game-5040/gputemp-macos)
+**OMEN Control** serves as the unified user-space control hub for the **HP OMEN 16 (`103c:8f06` / Ryzen 9 9955HX / macOS 26)** open-source driver suite. Every integration auto-detects at runtime and degrades gracefully if optional kexts are absent:
+
+| Companion Project | Integration & Coordination |
+|---|---|
+| [**`Game-5040/gpumux-610m-macos`**](https://github.com/Game-5040/gpumux-610m-macos) | Invokes `gpumux.sh switch <igpu\|discrete\|hybrid>` via the whitelisted privileged helper (automatically resetting EC fan to `auto` before rebooting); reads live 610M SMU clock (`debug.rmb_vram_prof`) and the `200 MB` UMA→GART spill threshold (`debug.rmb_gtt_thresh_mb`). |
+| [**`Game-5040/s0ix-sleep-macos`**](https://github.com/Game-5040/s0ix-sleep-macos) | Exposes UI toggles for `SleepHalt.kext` `kern.s0halt_lidwake` (LidWake) and `kern.s0halt_dgpu_off` (physical RTX 5070 power-off in iGPU mode, closing power math at `0.0 W`); uses `IORegisterForSystemPower` (`kIOMessageSystemWillSleep`) to verify EC `ctrl=0x00 / manual=0` before `SleepHalt` stops fans to 0 RPM. |
+| [**`Game-5040/gputemp-macos`**](https://github.com/Game-5040/gputemp-macos) | Provides RTX 5070 Laptop GPU temperature fallback (`TG0D`/`TG0P` IORegistry) in `discrete` and `hybrid` modes when EC `0xB7` reports `0`. |
+| [**`Game-5040/nvmtl-perfpack-macos`**](https://github.com/Game-5040/nvmtl-perfpack-macos) | Uses pure SwiftUI `Path` curves to avoid `NVMTLDriver` `SwiftUI.Canvas` gradient artifacts and pairs with `NVRM_FLUSH_TIMEOUT_MS=30000` for stable high-VRAM S0ix wakes. |
+| [**`Game-5040/hackintosh-hp-8f06-macos26`**](https://github.com/Game-5040/hackintosh-hp-8f06-macos26) | Main HP OMEN 16 (8F06) macOS 26 system guide & EFI baseline (alongside [`acp6x-pdm-macos`](https://github.com/Game-5040/acp6x-pdm-macos), [`s5usbkill-macos`](https://github.com/Game-5040/s5usbkill-macos), [`voodooi2chid-amd-gpiopoll`](https://github.com/Game-5040/voodooi2chid-amd-gpiopoll), and [`sidecar-fit-macos`](https://github.com/Game-5040/sidecar-fit-macos)). |
+
+### Credits
+
 - Upstream EC register map & `ECFanPMIO.kext` interface by [**`xiaoyizpast/Hackintosh-OMEN-8f06`**](https://github.com/xiaoyizpast/Hackintosh-OMEN-8f06).
 
 ## License

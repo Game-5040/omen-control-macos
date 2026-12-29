@@ -65,6 +65,8 @@
 
 ## 快速构建与安装
 
+> **直接下载预编译版本**：前往 [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases) 下载 `OMEN-Control-v1.0.0-macos26-x86_64.zip` 解压后，直接执行 `sudo bash install.sh install` 即可（无需 Xcode）。如需从源码构建，请按以下步骤执行：
+
 ```bash
 # 1. 编译主程序 + WidgetKit 小组件 + macOS 26 三外观液态玻璃图标（ad-hoc 签名）
 bash build.sh
@@ -109,12 +111,20 @@ swiftc -O -parse-as-library -module-cache-path build/module-cache \
 
 ---
 
-## 关联项目与致谢
+## 与 Game-5040 生态项目的联动说明
 
-- 整机 EFI 与完整记录：[**`Game-5040/hackintosh-hp-8f06-macos26`**](https://github.com/Game-5040/hackintosh-hp-8f06-macos26)
-- 免 F10 三模式显卡热切与 610M 驱动补丁：[**`Game-5040/gpumux-610m-macos`**](https://github.com/Game-5040/gpumux-610m-macos)
-- S0ix `<10 W` 真 CC6 睡眠与停扇：[**`Game-5040/s0ix-sleep-macos`**](https://github.com/Game-5040/s0ix-sleep-macos)
-- RTX 5070 温度传感器驱动：[**`Game-5040/gputemp-macos`**](https://github.com/Game-5040/gputemp-macos)
+**OMEN Control** 并非孤立的监控面板，而是面向 HP OMEN 16（`103c:8f06` / Ryzen 9 9955HX / macOS 26）整套开源驱动栈的**统一用户态控制中枢**，与以下兄弟仓库深度联动（均按需探测，未安装对应驱动时自动降级隐藏而不报错）：
+
+| 联动项目 | 联动接口与协同机制 |
+|---|---|
+| [**`Game-5040/gpumux-610m-macos`**](https://github.com/Game-5040/gpumux-610m-macos) | ① 主页「`iGPU 120Hz` / `dGPU 240Hz`」与设置页「`Hybrid`」切换按钮直接经特权 Helper 调用 `gpumux.sh switch <mode>`，**先复位 EC 风扇至自动再冷重启**，全程免进 F10 BIOS；② 核显态直读 `RembrandtGfx` 暴露的 `debug.rmb_vram_prof`（610M 实时 SMU 时钟）与 `debug.rmb_gtt_thresh_mb`（200 MB UMA→GART 溢出阈值刻度线）。 |
+| [**`Game-5040/s0ix-sleep-macos`**](https://github.com/Game-5040/s0ix-sleep-macos) | ① 高级电源与睡眠页直接读写 `SleepHalt.kext` 的 `kern.s0halt_lidwake`（开盖唤醒开关）与 `kern.s0halt_dgpu_off`（核显态 RTX 5070 物理断电开关，断电后主面板自动将 GPU 功耗闭环记为 `0.0 W` 并显示 `5070 断电`）；② 通过 `IORegisterForSystemPower`（`kIOMessageSystemWillSleep`）在 `SleepHalt` 停扇前同步归还 EC `ctrl=0x00 / manual=0`，保障 S0ix 睡眠 0 RPM 停扇零竞态。 |
+| [**`Game-5040/gputemp-macos`**](https://github.com/Game-5040/gputemp-macos) | 独显 / 混合模式下当 EC `0xB7` 未返回 GPU 温度时，自动回落读取 `GPUTemp.kext` 发布的 IORegistry / SMC（`TG0D`/`TG0P`）实时核心温度。 |
+| [**`Game-5040/nvmtl-perfpack-macos`**](https://github.com/Game-5040/nvmtl-perfpack-macos) | 针对 NullMoth 3.4.1 `NVMTLDriver` 优化渲染管线（全量采用原生 SwiftUI `Path` 曲线彻底规避 `Canvas` 渐变着色异常），并与 `NVRM_FLUSH_TIMEOUT_MS=30000` 配合保障高显存 S0ix 唤醒稳定。 |
+| [**`Game-5040/hackintosh-hp-8f06-macos26`**](https://github.com/Game-5040/hackintosh-hp-8f06-macos26) | 整机 OpenCore EFI、全栈硬件适配基线与实测文档主仓库（同系列还包含 [`acp6x-pdm-macos`](https://github.com/Game-5040/acp6x-pdm-macos) 内置双麦降噪、[`s5usbkill-macos`](https://github.com/Game-5040/s5usbkill-macos) 关机断电、[`voodooi2chid-amd-gpiopoll`](https://github.com/Game-5040/voodooi2chid-amd-gpiopoll) 146 Hz 触控板、[`sidecar-fit-macos`](https://github.com/Game-5040/sidecar-fit-macos) 随航适配）。 |
+
+### 致谢
+
 - 致谢上游 [**`xiaoyizpast/Hackintosh-OMEN-8f06`**](https://github.com/xiaoyizpast/Hackintosh-OMEN-8f06) 开源的 HP OMEN `103c:8f06` EC 寄存器地图与 `ECFanPMIO.kext` 接口设计。
 
 ## License

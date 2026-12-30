@@ -519,5 +519,18 @@ struct MiniFanCurveCanvas: View {
                 pulse = true
             }
         }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced {
+                var resetTx = Transaction()
+                resetTx.disablesAnimations = true
+                withTransaction(resetTx) {
+                    pulse = false
+                }
+            } else {
+                withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
+                    pulse = true
+                }
+            }
+        }
     }
 }

@@ -86,7 +86,7 @@ final class AppStore: ObservableObject {
     private let hardware: HardwareTelemetry
     private let fanScheduler: FanSafetyScheduler
     private var pollTimer: Timer?
-    private var isPanelVisible: Bool = false
+    @Published private(set) var isPanelVisible: Bool = false
     private var isSleeping: Bool = false
     private var wakeWorkItem: DispatchWorkItem?
     private var pollInFlight: Bool = false
@@ -243,6 +243,9 @@ final class AppStore: ObservableObject {
             telemetry.dgpuVramTotalGB = raw.dgpuVramTotalGB
             telemetry.dgpuPowerW = (gpuMode == .igpu && raw.dgpuPoweredOff) ? 0.0 : estimateDGPUPowerW(raw: raw)
             telemetry.basePowerW = (gpuMode == .igpu) ? 7.8 : 9.4
+            if raw.displayRefreshHz > 0 {
+                telemetry.displayRefreshHz = raw.displayRefreshHz
+            }
 
             lidWakeEnabled = raw.lidWakeEnabled
             autoPowerOffDGPUInIGPU = raw.dgpuPoweredOff
@@ -927,6 +930,7 @@ final class AppStore: ObservableObject {
             fanTargetPct: 0,
             fanDriverName: "ECFanPMIO",
             hasFanHeartbeat: false,
+            displayRefreshHz: 0,
             ec0xBAHex: "按需未触发",
             bootQuietWindowRemainingS: 0,
             dirtyReadCount: 0,
@@ -967,6 +971,7 @@ final class AppStore: ObservableObject {
             fanTargetPct: isIGPU ? 32 : 50,
             fanDriverName: "ECFanPMIO 2.0",
             hasFanHeartbeat: false,
+            displayRefreshHz: 240,
             ec0xBAHex: "0x01 (正常)",
             bootQuietWindowRemainingS: 0,
             dirtyReadCount: 0,

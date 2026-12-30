@@ -23,8 +23,12 @@ struct MainControlView: View {
         store.glassLevel == .standard && !reduceTransparency
     }
 
+    private var effectiveReduceMotion: Bool {
+        reduceMotion || (!store.isPanelVisible && !store.isMockMode)
+    }
+
     private var animateSheen: Bool {
-        store.glassMotionEnabled && !reduceMotion
+        store.glassMotionEnabled && !effectiveReduceMotion
     }
 
     var body: some View {
@@ -160,7 +164,7 @@ struct MainControlView: View {
                         store: store,
                         palette: palette,
                         animateSheen: animateSheen,
-                        reduceMotion: reduceMotion
+                        reduceMotion: effectiveReduceMotion
                     )
                 }
 
@@ -184,7 +188,7 @@ struct MainControlView: View {
                 palette: palette,
                 useNativeGlass: useNativeGlass,
                 animateSheen: animateSheen,
-                reduceMotion: reduceMotion
+                reduceMotion: effectiveReduceMotion
             )
 
             Spacer(minLength: 0)
@@ -304,11 +308,14 @@ struct MainControlView: View {
 
     private var dualGPUSwitchBar: some View {
         let displaySelection: GPUMode = (store.gpuMode == .discrete) ? .discrete : .igpu
+        let liveHz = store.telemetry.displayRefreshHz > 0 ? store.telemetry.displayRefreshLabel : nil
+        let igpuBadge = (displaySelection == .igpu) ? (liveHz ?? "610M") : "610M"
+        let dgpuBadge = (displaySelection == .discrete) ? (liveHz ?? "5070") : "5070"
         return HStack(spacing: 6) {
             LiquidGlassSegmentedControl(
                 options: [
-                    LiquidGlassSegmentOption(value: GPUMode.igpu, title: "iGPU", badge: "120Hz", tint: palette.cool),
-                    LiquidGlassSegmentOption(value: GPUMode.discrete, title: "dGPU", badge: "240Hz", tint: palette.hot)
+                    LiquidGlassSegmentOption(value: GPUMode.igpu, title: "iGPU", badge: igpuBadge, tint: palette.cool),
+                    LiquidGlassSegmentOption(value: GPUMode.discrete, title: "dGPU", badge: dgpuBadge, tint: palette.hot)
                 ],
                 selection: .constant(displaySelection),
                 palette: palette,
@@ -340,8 +347,8 @@ struct MainControlView: View {
         let accent = (target == .discrete) ? palette.hot : palette.cool
         let shortTarget: String = {
             switch target {
-            case .igpu: return "120Hz 核显"
-            case .discrete: return "240Hz 独显"
+            case .igpu: return "核显 610M"
+            case .discrete: return "独显 RTX 5070"
             case .hybrid: return "Hybrid 混合模式"
             }
         }()

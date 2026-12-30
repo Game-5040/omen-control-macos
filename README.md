@@ -36,11 +36,12 @@
 - **内置 WidgetKit 桌面小组件**：`OMENWidget.appex` 实时显示 CPU 温度、风扇转速、功耗与当前显卡模式，点击经 `omencontrol://dashboard`（兼容 `cpuctl://dashboard`）一键呼出主面板。
 
 ### 2. 9955HX 实测标定与精准硬件遥测（零主线程阻塞）
-- **独立后台串行队列 + 隐藏省电降频**：面板展开时 `1.5 s` 全量采样；面板隐藏后自动降频至 `2.5 s` 并跳过带内核 `IODelay` 的 `kern.cpufreq`（50 ms）与 `kern.cpupower`（100 ms），`iGPU` 模式下完全不打开 `NVRM` UserClient。
+- **独立后台串行队列 + 隐藏省电降频（0.0% 隐藏 CPU）**：面板展开时 `1.5 s` 全量采样；面板隐藏后自动降频至 `2.5 s`、跳过带内核 `IODelay` 的 `kern.cpufreq`（50 ms）与 `kern.cpupower`（100 ms），并显式冻结隐藏态全部持续动画（风扇 `TimelineView`、玻璃光泽与曲线脉冲点），实测隐藏态后台 CPU 占用低至 `0.0%`；`iGPU` 模式下完全不打开 `NVRM` UserClient。
 - **9955HX 硅片实测频率标定（`33.1 MHz/perf`）**：四档预设对齐 `节能 76 (2.52 GHz)` / `办公 100 (3.31 GHz)` / `均衡 120 (3.97 GHz)` / `狂暴 226 (5.40 GHz)`，拖动滑条实时联动上方四档胶囊；冷启动自动检测并启用 `CPPC en=1`，并过滤 `kern.cpufreq` 偶发跨核 APERF 尖峰。
-- **动态单卡槽位 & 闭环整机功耗**：
-  - `iGPU (120Hz)`：读取 `debug.rmb_vram_prof` 真实 SMU 时钟 + `IOAccelerator` `512 MB` UMA（标示 `200 MB` 溢出阈值线，结合 GART ≥70% 组合压力预警）+ `6.0 GB` GART 共享池，标注 RTX 5070 物理断电状态；
-  - `dGPU (240Hz)`：读取 `GPUTemp` 温度 + 无 root `NVRM` UserClient RPC（P-State / GPC 时钟）+ `12.0 GB` GDDR7 显存；
+- **动态单卡槽位 & 实时屏幕刷新率 & 闭环整机功耗**：
+  - 主面板显卡切换胶囊、Bento 显卡卡片与桌面小组件均通过 `CGDisplayCopyDisplayMode` **实时读取当前主屏刷新率**（自动跟随系统 `60 / 120 / 165 / 240 Hz`，不再写死 `120Hz`）；
+  - `iGPU (610M)`：读取 `debug.rmb_vram_prof` 真实 SMU 时钟 + `IOAccelerator` `512 MB` UMA（标示 `200 MB` 溢出阈值线，结合 GART ≥70% 组合压力预警）+ `6.0 GB` GART 共享池，标注 RTX 5070 物理断电状态；
+  - `dGPU (RTX 5070)`：读取 `GPUTemp` 温度 + 无 root `NVRM` UserClient RPC（P-State / GPC 时钟）+ `12.0 GB` GDDR7 显存；
   - **整机功耗严格闭合**：离电态直读 `AppleSmartBattery` `Voltage × |InstantAmperage|`，插电态按 `CPU/APU + GPU + 基线` 精确闭合无负值；`kern.ecdump1` 零常态轮询，仅离电持续 `≤700 MHz` 时按需核验 `EC 0xBA == 05`（OCPC 过流限频）。
 
 ### 3. 4 层防开机狂转 + 全路径 S0ix 睡眠 / 关机安全交接
@@ -65,7 +66,7 @@
 
 ## 快速构建与安装
 
-> **直接下载预编译版本**：前往 [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases) 下载 `OMEN-Control-v1.0.1-macos26-x86_64.zip` 解压后，直接执行 `sudo bash install.sh install` 即可（无需 Xcode）。如需从源码构建，请按以下步骤执行：
+> **直接下载预编译版本**：前往 [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases) 下载 `OMEN-Control-v1.0.2-macos26-x86_64.zip` 解压后，直接执行 `sudo bash install.sh install` 即可（无需 Xcode）。如需从源码构建，请按以下步骤执行：
 
 ```bash
 # 1. 编译主程序 + WidgetKit 小组件 + macOS 26 三外观液态玻璃图标（ad-hoc 签名）
@@ -117,7 +118,7 @@ swiftc -O -parse-as-library -module-cache-path build/module-cache \
 
 | 联动项目 | 联动接口与协同机制 |
 |---|---|
-| [**`Game-5040/gpumux-610m-macos`**](https://github.com/Game-5040/gpumux-610m-macos) | ① 主页「`iGPU 120Hz` / `dGPU 240Hz`」与设置页「`Hybrid`」切换按钮直接经特权 Helper 调用 `gpumux.sh switch <mode>`，**先复位 EC 风扇至自动再冷重启**，全程免进 F10 BIOS；② 核显态直读 `RembrandtGfx` 暴露的 `debug.rmb_vram_prof`（610M 实时 SMU 时钟）与 `debug.rmb_gtt_thresh_mb`（200 MB UMA→GART 溢出阈值刻度线）。 |
+| [**`Game-5040/gpumux-610m-macos`**](https://github.com/Game-5040/gpumux-610m-macos) | ① 主页「`iGPU` / `dGPU`」与设置页「`Hybrid`」切换按钮直接经特权 Helper 调用 `gpumux.sh switch <mode>`，**先复位 EC 风扇至自动再冷重启**，全程免进 F10 BIOS；② 核显态直读 `RembrandtGfx` 暴露的 `debug.rmb_vram_prof`（610M 实时 SMU 时钟）与 `debug.rmb_gtt_thresh_mb`（UMA→GART 溢出阈值刻度线），并实时读取 610M 240Hz eDP DSC 刷新率。 |
 | [**`Game-5040/s0ix-sleep-macos`**](https://github.com/Game-5040/s0ix-sleep-macos) | ① 高级电源与睡眠页直接读写 `SleepHalt.kext` 的 `kern.s0halt_lidwake`（开盖唤醒开关）与 `kern.s0halt_dgpu_off`（核显态 RTX 5070 物理断电开关，断电后主面板自动将 GPU 功耗闭环记为 `0.0 W` 并显示 `5070 断电`）；② 通过 `IORegisterForSystemPower`（`kIOMessageSystemWillSleep`）在 `SleepHalt` 停扇前同步归还 EC `ctrl=0x00 / manual=0`，保障 S0ix 睡眠 0 RPM 停扇零竞态。 |
 | [**`Game-5040/gputemp-macos`**](https://github.com/Game-5040/gputemp-macos) | 独显 / 混合模式下当 EC `0xB7` 未返回 GPU 温度时，自动回落读取 `GPUTemp.kext` 发布的 IORegistry / SMC（`TG0D`/`TG0P`）实时核心温度。 |
 | [**`Game-5040/nvmtl-perfpack-macos`**](https://github.com/Game-5040/nvmtl-perfpack-macos) | 针对 NullMoth 3.4.1 `NVMTLDriver` 优化渲染管线（全量采用原生 SwiftUI `Path` 曲线彻底规避 `Canvas` 渐变着色异常），并与 `NVRM_FLUSH_TIMEOUT_MS=30000` 配合保障高显存 S0ix 唤醒稳定。 |

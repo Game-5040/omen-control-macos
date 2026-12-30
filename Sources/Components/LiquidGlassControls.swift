@@ -139,13 +139,15 @@ struct LiquidGlassProgressBar: View {
             }
         }
         .onChange(of: animateSheen) { _, newValue in
-            if newValue {
+            var resetTx = Transaction()
+            resetTx.disablesAnimations = true
+            withTransaction(resetTx) {
                 sheenPhase = -0.35
+            }
+            if newValue {
                 withAnimation(.linear(duration: 3.6).repeatForever(autoreverses: false)) {
                     sheenPhase = 1.25
                 }
-            } else {
-                sheenPhase = -0.35
             }
         }
     }

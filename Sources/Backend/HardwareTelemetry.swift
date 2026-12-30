@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import IOKit
 import IOKit.ps
 
@@ -79,6 +80,8 @@ struct RawHardwarePoll: Sendable {
     var dgpuPState: String = "OFF"
     var dgpuVramUsedGB: Double = 0
     var dgpuVramTotalGB: Double = 12.0
+
+    var displayRefreshHz: Int = 0
 
     var battery = RawBatteryReading()
     var ec0xBAValue: UInt8? = nil
@@ -383,7 +386,9 @@ final class HardwareTelemetry: @unchecked Sendable {
             lowFreqBatteryStreak = 0
         }
 
-        // 8. GPU Telemetry — strictly separated iGPU vs dGPU!
+        // 8. Display refresh rate & GPU Telemetry — strictly separated iGPU vs dGPU!
+        out.displayRefreshHz = readMainDisplayRefreshHz()
+
         if out.detectedGPUMode == .igpu || out.dgpuPoweredOff {
             // NEVER open NVRM UserClient in iGPU / -nvoff / dGPU-off mode!
             nvrm.close()
@@ -422,6 +427,12 @@ final class HardwareTelemetry: @unchecked Sendable {
         }
 
         return out
+    }
+
+    private func readMainDisplayRefreshHz() -> Int {
+        guard let mode = CGDisplayCopyDisplayMode(CGMainDisplayID()) else { return 0 }
+        let hz = mode.refreshRate
+        return hz > 0.5 ? Int(hz.rounded()) : 0
     }
 
     // MARK: - Serialized Hardware Writes (Strictly Gated by !readOnly)

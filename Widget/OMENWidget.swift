@@ -1,6 +1,7 @@
 import WidgetKit
 import SwiftUI
 import AppKit
+import CoreGraphics
 
 private func omenWidgetSysctl(_ name: String) -> String? {
     var size = 0
@@ -37,7 +38,7 @@ struct OMENWidgetProvider: TimelineProvider {
             cpuTemp: "49",
             fanRPM: "2300 RPM",
             cpuPower: "18.5 W",
-            gpuTag: "iGPU 120Hz",
+            gpuTag: "iGPU 240Hz",
             profileTag: "均衡"
         )
     }
@@ -56,7 +57,12 @@ struct OMENWidgetProvider: TimelineProvider {
         let ec = omenWidgetKV(omenWidgetSysctl("kern.ecfan"))
         let cppc = omenWidgetKV(omenWidgetSysctl("kern.cppc"))
         let bootArgs = omenWidgetSysctl("kern.bootargs") ?? ""
-        let gpuTag = bootArgs.contains("-nvoff") ? "iGPU 120Hz" : "dGPU 240Hz"
+        let liveHz: Int = {
+            guard let mode = CGDisplayCopyDisplayMode(CGMainDisplayID()), mode.refreshRate > 0.5 else { return 0 }
+            return Int(mode.refreshRate.rounded())
+        }()
+        let hzSuffix = liveHz > 0 ? " \(liveHz)Hz" : ""
+        let gpuTag = (bootArgs.contains("-nvoff") ? "iGPU" : "dGPU") + hzSuffix
 
         let maxPerf = Int(cppc["max"] ?? "") ?? 0
         let profileTag: String

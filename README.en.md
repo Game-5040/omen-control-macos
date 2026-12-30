@@ -31,7 +31,7 @@ Zero Electron / zero WebView. Unifies **CPU CPPC frequency ceiling & EC power li
 - **Fixed `380 × 684 pt` Zero-Height-Jump Panel**: Switching performance presets, fan modes (`Auto / Curve / Manual`), GPU mode, or expanding the reboot confirmation overlay never shifts panel height; secondary pages push horizontally inside the frame.
 - **Native macOS 26 Liquid Glass + 6 Dual-Mode Themes**: Uses `GlassEffectContainer`, `.glassEffect(...)`, and `.glassEffectID` on interactive controls while keeping static `2×2` Bento cards lightweight for 2-CU Radeon 610M. Pure SwiftUI `Path` curves eliminate `SwiftUI.Canvas` Metal gradient artifacts on NullMoth `NVMTLDriver`.
 - **Native macOS 26 Light / Dark / Clear App Icons & Template Menu Bar Icon**: Compiles an Icon Composer `.icon` bundle via `xcrun actool 26.5` into `Assets.car` (`NSAppearanceNameAqua`, `NSAppearanceNameDarkAqua`, `ISAppearanceTintable`) plus a 10-size CPU-rasterized fallback `AppIcon.icns`, paired with an 18×18 pt Split-Diamond Core menu bar template icon (`left icon + right temperature`).
-- **Silicon-Calibrated 9955HX CPPC (`33.1 MHz/perf`) & Background Serial Polling**: Automatically enables CPPC (`en=1`) on cold boot, filters cross-core `kern.cpufreq` spikes, skips kernel `IODelay` sysctls when the panel is hidden, never opens `NVRM` in `iGPU` mode, and only reads `kern.ecdump1 (0xBA)` on demand when battery-throttled (`≤700 MHz` for `≥2` ticks).
+- **Silicon-Calibrated 9955HX CPPC (`33.1 MHz/perf`), 0.0% Idle Background CPU & Live Refresh Rate**: Automatically enables CPPC (`en=1`) on cold boot, filters cross-core `kern.cpufreq` spikes, pauses all hidden `TimelineView` / `repeatForever` animations when the panel is collapsed (`0.0%` hidden CPU), reads live display refresh rate (`60/120/165/240Hz`) via `CGDisplayCopyDisplayMode` across the main panel and WidgetKit extension, skips kernel `IODelay` sysctls when hidden, never opens `NVRM` in `iGPU` mode, and only reads `kern.ecdump1 (0xBA)` on demand when battery-throttled (`≤700 MHz` for `≥2` ticks).
 - **4-Layer Anti-Boot-Fan-Ramp & S0ix Sleep Handover** (44/44 unit tests passing):
   1. 60 s boot / 30 s cold-start quiet window (EMA seed `≤60°C`, output `≤50%`, bypassed only on 3 consecutive `≥95°C` reads);
   2. Delayed takeover (`≥2` valid samples) & zero blind writes in `EC Auto`;
@@ -44,7 +44,7 @@ Zero Electron / zero WebView. Unifies **CPU CPPC frequency ceiling & EC power li
 
 ## Build & Install
 
-> **Prebuilt Binary**: Download `OMEN-Control-v1.0.1-macos26-x86_64.zip` from [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases), unzip, and run `sudo bash install.sh install` directly (no Xcode required). To build from source:
+> **Prebuilt Binary**: Download `OMEN-Control-v1.0.2-macos26-x86_64.zip` from [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases), unzip, and run `sudo bash install.sh install` directly (no Xcode required). To build from source:
 
 ```bash
 # 1. Build app + WidgetKit extension + macOS 26 Light/Dark/Clear icons

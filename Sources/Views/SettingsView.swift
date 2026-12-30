@@ -173,7 +173,7 @@ struct SettingsView: View {
                             Spacer()
                         }
 
-                        Text("日常仅建议使用主页「iGPU 120Hz」与「dGPU 240Hz」两档。仅在排查显卡输出、驱动异常或需要同时点亮双卡调试时切换至 Hybrid。")
+                        Text("日常仅建议使用主页「iGPU 核显」与「dGPU 独显」两档。仅在排查显卡输出、驱动异常或需要同时点亮双卡调试时切换至 Hybrid。")
                             .font(.system(size: 9.5))
                             .foregroundStyle(palette.muted)
                             .fixedSize(horizontal: false, vertical: true)

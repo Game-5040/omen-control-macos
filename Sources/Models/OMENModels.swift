@@ -17,16 +17,16 @@ enum GPUMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var badgeLabel: String {
         switch self {
-        case .igpu: return "iGPU · 120Hz"
-        case .discrete: return "dGPU · 240Hz"
+        case .igpu: return "iGPU · 610M"
+        case .discrete: return "dGPU · 5070"
         case .hybrid: return "Hybrid · 混合"
         }
     }
 
     var rebootTargetText: String {
         switch self {
-        case .igpu: return "120Hz 核显（长续航）"
-        case .discrete: return "240Hz 独显（RTX 5070）"
+        case .igpu: return "核显 610M（长续航）"
+        case .discrete: return "独显 RTX 5070"
         case .hybrid: return "Hybrid 混合模式（排障）"
         }
     }
@@ -276,6 +276,9 @@ struct TelemetrySnapshot: Sendable {
     var fanDriverName: String
     var hasFanHeartbeat: Bool
 
+    // Display
+    var displayRefreshHz: Int = 0
+
     // Diagnostics
     var ec0xBAHex: String
     var bootQuietWindowRemainingS: Int
@@ -284,6 +287,7 @@ struct TelemetrySnapshot: Sendable {
 
     var ramFreeGB: Double { max(0, ramTotalGB - ramUsedGB) }
     var ramUsedRatio: Double { min(1, max(0, ramUsedGB / max(0.1, ramTotalGB))) }
+    var displayRefreshLabel: String { displayRefreshHz > 0 ? "\(displayRefreshHz)Hz" : "--Hz" }
 
     var igpuVramRatio: Double { min(1, max(0, igpuVramUsedMB / max(1, igpuVramTotalMB))) }
     var igpuGartRatio: Double { min(1, max(0, igpuGartUsedGB / max(0.1, igpuGartTotalGB))) }

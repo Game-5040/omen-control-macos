@@ -60,6 +60,9 @@ case "${cmd}" in
         echo "ecfan=$(/usr/sbin/sysctl -n kern.ecfan 2>/dev/null || echo unavailable)"
         echo "lidwake=$(/usr/sbin/sysctl -n kern.s0halt_lidwake 2>/dev/null || echo unavailable)"
         echo "dgpu_off=$(/usr/sbin/sysctl -n kern.s0halt_dgpu_off 2>/dev/null || echo unavailable)"
+        echo "rt_cstate=$(/usr/sbin/sysctl -n kern.s0halt_rt_cstate 2>/dev/null || echo unavailable)"
+        echo "aspm_en=$(/usr/sbin/sysctl -n kern.s0halt_aspm_en 2>/dev/null || echo unavailable)"
+        echo "gfx_max=$(/usr/sbin/sysctl -n kern.s0halt_gfx_max_mhz 2>/dev/null || echo unavailable)"
         exit 0
         ;;
 
@@ -126,6 +129,36 @@ case "${cmd}" in
         [[ "${readback}" == "${arg}" ]] || die "dgpu-off readback mismatch (${readback})"
         ;;
 
+    set-power-opt)
+        [[ $# -eq 4 ]] || die "usage: set-power-opt <cc6:0|1> <aspm:0|1|2> <gfxmax:0|600|900|1200|1800|2200>"
+        cc6="$2"
+        aspm="$3"
+        gfxmax="$4"
+        [[ "${cc6}" =~ ^[01]$ ]] || die "invalid cc6 value (0|1)"
+        [[ "${aspm}" =~ ^[012]$ ]] || die "invalid aspm value (0|1|2)"
+        [[ "${gfxmax}" =~ ^(0|600|900|1200|1800|2200)$ ]] || die "invalid gfxmax value"
+
+        if /usr/sbin/sysctl -n kern.s0halt_rt_cstate >/dev/null 2>&1; then
+            /usr/sbin/sysctl -w "kern.s0halt_rt_cstate=${cc6}" >/dev/null
+        fi
+        if /usr/sbin/sysctl -n kern.s0halt_aspm_en >/dev/null 2>&1; then
+            /usr/sbin/sysctl -w "kern.s0halt_aspm_en=${aspm}" >/dev/null
+        fi
+        if /usr/sbin/sysctl -n kern.s0halt_gfx_max_mhz >/dev/null 2>&1; then
+            if (( gfxmax == 0 || gfxmax >= 1800 )); then
+                /usr/sbin/sysctl -w "kern.s0halt_gfx_max_mhz=0" >/dev/null || true
+                if /usr/sbin/sysctl -n debug.rmb_gfxclk_min_mhz >/dev/null 2>&1; then
+                    /usr/sbin/sysctl -w "debug.rmb_gfxclk_min_mhz=1800" >/dev/null || true
+                fi
+            else
+                if /usr/sbin/sysctl -n debug.rmb_gfxclk_min_mhz >/dev/null 2>&1; then
+                    /usr/sbin/sysctl -w "debug.rmb_gfxclk_min_mhz=400" >/dev/null || true
+                fi
+                /usr/sbin/sysctl -w "kern.s0halt_gfx_max_mhz=${gfxmax}" >/dev/null || true
+            fi
+        fi
+        ;;
+
     switch-gpu)
         [[ $# -eq 2 ]] || die "usage: switch-gpu <igpu|discrete|hybrid>"
         mode="$2"
@@ -143,6 +176,6 @@ case "${cmd}" in
         ;;
 
     *)
-        die "unknown subcommand (allowed: status|set-cppc|set-ecpl|set-fan-auto|set-fan-manual|set-lidwake|set-dgpu-off|switch-gpu)"
+        die "unknown subcommand (allowed: status|set-cppc|set-ecpl|set-fan-auto|set-fan-manual|set-lidwake|set-dgpu-off|set-power-opt|switch-gpu)"
         ;;
 esac

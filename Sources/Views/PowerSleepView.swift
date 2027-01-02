@@ -7,7 +7,8 @@ struct PowerSleepView: View {
     let animateSheen: Bool
 
     var body: some View {
-        VStack(spacing: 10) {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 10) {
                 // EC Power Limit Card
                 BentoCard(palette: palette, padding: 12, cornerRadius: 14) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -141,6 +142,59 @@ struct PowerSleepView: View {
                     }
                 }
 
+                // Deep Power Optimization Card (CC6 + PCIe ASPM L1 + 610M Dynamic Clock + Battery Refresh)
+                BentoCard(palette: palette, padding: 12, cornerRadius: 14) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        toggleRow(
+                            icon: "leaf.fill",
+                            iconColor: palette.cool,
+                            title: "深度省电引擎 (CC6 + ASPM L1)",
+                            subtitle: "运行期核内 CC6 (0x414) + 17/17 PCIe L1 链路门控",
+                            isOn: $store.deepPowerOptEnabled
+                        )
+
+                        Divider().overlay(palette.border.opacity(0.6))
+
+                        toggleRow(
+                            icon: "cpu",
+                            iconColor: palette.primary,
+                            title: "610M 离电/节能动态降频 (600 MHz)",
+                            subtitle: "离电或节能档封顶 600 MHz（省 ~9W），插电高档自动恢复 2200 MHz",
+                            isOn: $store.igpuDynamicClockEnabled
+                        )
+
+                        Divider().overlay(palette.border.opacity(0.6))
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text("离电自动降刷（插电自动恢复原刷）")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(palette.muted)
+                                Spacer()
+                                Text("当前 \(store.telemetry.displayRefreshLabel)")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.primaryInk)
+                            }
+
+                            LiquidGlassSegmentedControl(
+                                options: BatteryRefreshPolicy.allCases.map { p in
+                                    LiquidGlassSegmentOption(
+                                        value: p,
+                                        title: p.label,
+                                        tint: p == .hz60 ? palette.cool : palette.primary
+                                    )
+                                },
+                                selection: $store.batteryRefreshPolicy,
+                                palette: palette,
+                                useNativeGlass: useNativeGlass,
+                                height: 28,
+                                fontSize: 10.8
+                            )
+                        }
+                    }
+                }
+
                 // Sleep & dGPU Power-Off Controls (SleepHalt sysctls)
                 BentoCard(palette: palette, padding: 12, cornerRadius: 14) {
                     VStack(spacing: 11) {
@@ -170,10 +224,11 @@ struct PowerSleepView: View {
                     }
                 }
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
             }
             .padding(12)
         }
+    }
 
     private var eppTag: String {
         if store.eppValue <= 64 { return "性能" }

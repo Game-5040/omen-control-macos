@@ -29,6 +29,7 @@ struct Phase3UnitTests {
         testParsersECFanAndSMUAndEC0xBA()
         testPowerClosedSumMath()
         testWakePolicyResolution()
+        testDeepPowerPolicyResolution()
 
         print("=== Summary: \(passedCount) passed, \(failedCount) failed ===")
         if failedCount > 0 {
@@ -294,5 +295,48 @@ struct Phase3UnitTests {
             WakePolicyResolver.targetProfileAfterWake(onAC: false, acProfile: .office, batteryAutoPolicyEnabled: false, batteryAutoProfile: .eco) == .office,
             "Wake on battery with batteryAuto=OFF keeps active profile"
         )
+    }
+
+    static func testDeepPowerPolicyResolution() {
+        print("-- 10. Deep Power Optimization Policy Resolution --")
+        let batEco = DeepPowerPolicyResolver.resolve(
+            deepPowerOptEnabled: true, igpuDynamicClockEnabled: true,
+            gpuMode: .igpu, onAC: false, perfProfile: .eco,
+            batteryRefreshPolicy: .hz120, savedACRefreshHz: 240
+        )
+        check(batEco.cc6 == 1 && batEco.aspm == 2 && batEco.gfxMaxMHz == 600 && batEco.targetRefreshHz == 120,
+              "Battery iGPU resolves to CC6=1, ASPM=2, 610M=600MHz, 120Hz")
+
+        let acBal = DeepPowerPolicyResolver.resolve(
+            deepPowerOptEnabled: true, igpuDynamicClockEnabled: true,
+            gpuMode: .igpu, onAC: true, perfProfile: .balanced,
+            batteryRefreshPolicy: .hz60, savedACRefreshHz: 240
+        )
+        check(acBal.cc6 == 1 && acBal.aspm == 2 && acBal.gfxMaxMHz == 0 && acBal.targetRefreshHz == 240,
+              "AC Balanced restores 610M=2200MHz (0) and saved 240Hz while keeping CC6+ASPM")
+
+        let acEco = DeepPowerPolicyResolver.resolve(
+            deepPowerOptEnabled: true, igpuDynamicClockEnabled: true,
+            gpuMode: .igpu, onAC: true, perfProfile: .eco,
+            batteryRefreshPolicy: .keep, savedACRefreshHz: 240
+        )
+        check(acEco.gfxMaxMHz == 600 && acEco.targetRefreshHz == nil,
+              "AC Eco caps 610M=600MHz and .keep leaves display refresh untouched")
+
+        let dgpuBat = DeepPowerPolicyResolver.resolve(
+            deepPowerOptEnabled: true, igpuDynamicClockEnabled: true,
+            gpuMode: .discrete, onAC: false, perfProfile: .eco,
+            batteryRefreshPolicy: .hz60, savedACRefreshHz: 240
+        )
+        check(dgpuBat.gfxMaxMHz == 0 && dgpuBat.cc6 == 1 && dgpuBat.aspm == 2 && dgpuBat.targetRefreshHz == 60,
+              "Discrete GPU mode never touches 610M SoftMax while keeping CC6+ASPM+60Hz")
+
+        let allOff = DeepPowerPolicyResolver.resolve(
+            deepPowerOptEnabled: false, igpuDynamicClockEnabled: false,
+            gpuMode: .igpu, onAC: false, perfProfile: .eco,
+            batteryRefreshPolicy: .keep, savedACRefreshHz: 240
+        )
+        check(allOff.cc6 == 0 && allOff.aspm == 0 && allOff.gfxMaxMHz == 0 && allOff.targetRefreshHz == nil,
+              "Disabling all deep power switches cleanly reverts to stock (0/0/0/nil)")
     }
 }

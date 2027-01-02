@@ -74,6 +74,29 @@ final class AppStore: ObservableObject {
         didSet { UserDefaults.standard.set(batteryAutoProfile.rawValue, forKey: "omen.batteryAutoProfile") }
     }
     @Published var autoPowerOffDGPUInIGPU: Bool = true
+    @Published var deepPowerOptEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(deepPowerOptEnabled, forKey: "omen.deepPowerOpt")
+            applyDeepPowerOptimization(applyRefresh: false)
+        }
+    }
+    @Published var igpuDynamicClockEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(igpuDynamicClockEnabled, forKey: "omen.igpuDynamicClock")
+            applyDeepPowerOptimization(applyRefresh: false)
+        }
+    }
+    @Published var batteryRefreshPolicy: BatteryRefreshPolicy {
+        didSet {
+            UserDefaults.standard.set(batteryRefreshPolicy.rawValue, forKey: "omen.batteryRefreshPolicy")
+            applyDeepPowerOptimization(applyRefresh: true)
+        }
+    }
+    private var savedACRefreshHz: Int {
+        didSet { UserDefaults.standard.set(savedACRefreshHz, forKey: "omen.savedACRefreshHz") }
+    }
+    private var lastECPLHealTime: TimeInterval = 0
+    private var lastPowerOptHealTime: TimeInterval = 0
 
     // MARK: - Telemetry Snapshot
     @Published var telemetry: TelemetrySnapshot
@@ -91,6 +114,8 @@ final class AppStore: ObservableObject {
     private var wakeWorkItem: DispatchWorkItem?
     private var pollInFlight: Bool = false
     private var lastObservedOnAC: Bool? = nil
+    private var pendingPowerSourceWork: DispatchWorkItem? = nil
+    private var pendingPowerSourceTarget: Bool? = nil
     private var tickStep: Int = 0
     private var hasSyncedInitialHardware: Bool = false
 
@@ -109,6 +134,11 @@ final class AppStore: ObservableObject {
         self.savedACProfile = PerfProfile(rawValue: ud.string(forKey: "omen.acProfile") ?? "") ?? .balanced
         self.batteryAutoPolicyEnabled = ud.object(forKey: "omen.batteryAutoPolicy") as? Bool ?? true
         self.batteryAutoProfile = PerfProfile(rawValue: ud.string(forKey: "omen.batteryAutoProfile") ?? "") ?? .eco
+        self.deepPowerOptEnabled = ud.object(forKey: "omen.deepPowerOpt") as? Bool ?? true
+        self.igpuDynamicClockEnabled = ud.object(forKey: "omen.igpuDynamicClock") as? Bool ?? true
+        self.batteryRefreshPolicy = BatteryRefreshPolicy(rawValue: ud.object(forKey: "omen.batteryRefreshPolicy") as? Int ?? 120) ?? .hz120
+        let storedACHz = ud.integer(forKey: "omen.savedACRefreshHz")
+        self.savedACRefreshHz = storedACHz >= 60 ? storedACHz : 240
         self.fanMode = FanMode(rawValue: ud.string(forKey: "omen.fanMode") ?? "") ?? .auto
         self.manualFanPct = ud.object(forKey: "omen.manualFanPct") as? Double ?? 55.0
 
@@ -245,6 +275,9 @@ final class AppStore: ObservableObject {
             telemetry.basePowerW = (gpuMode == .igpu) ? 7.8 : 9.4
             if raw.displayRefreshHz > 0 {
                 telemetry.displayRefreshHz = raw.displayRefreshHz
+                if raw.battery.onAC && raw.displayRefreshHz >= 120 {
+                    savedACRefreshHz = raw.displayRefreshHz
+                }
             }
 
             lidWakeEnabled = raw.lidWakeEnabled
@@ -259,7 +292,13 @@ final class AppStore: ObservableObject {
                     perfProfile = inferPerfProfile(maxPerf: raw.cppc.maxPerf)
                     if raw.ecpl.available, raw.ecpl.ospl >= 15 && raw.ecpl.ospl <= 55 {
                         powerLimitW = raw.ecpl.ospl
+                    } else {
+                        powerLimitW = perfProfile.defaultPowerLimitW
+                        if runtimeMode == .live {
+                            hardware.writeECPowerLimitAsync(watts: powerLimitW)
+                        }
                     }
+                    applyDeepPowerOptimization(applyRefresh: !raw.battery.onAC)
                 } else {
                     // Cold boot (CPPC en=0, max=0): immediately apply user's saved profile for live power source
                     let bootProfile = WakePolicyResolver.targetProfileAfterWake(
@@ -270,6 +309,7 @@ final class AppStore: ObservableObject {
                     )
                     if runtimeMode == .live {
                         applyPerfProfileToHardware(bootProfile, persistAsAC: false)
+                        applyDeepPowerOptimization(applyRefresh: !raw.battery.onAC)
                     } else {
                         perfProfile = bootProfile
                         maxPerfValue = bootProfile.defaultMaxPerf
@@ -278,10 +318,33 @@ final class AppStore: ObservableObject {
                         powerLimitW = bootProfile.defaultPowerLimitW
                     }
                 }
-            } else if runtimeMode == .live && raw.cppc.available && (!raw.cppc.enabled || raw.cppc.maxPerf < 37) {
-                // Self-heal if CPPC MSR was reset to en=0 (e.g. post-sleep/BIOS reset)
-                let healMax = max(CPPCMapper.minPerf, min(CPPCMapper.maxPerf, maxPerfValue))
-                hardware.writeCPPCAsync(minPerf: 37, maxPerf: healMax, epp: eppValue)
+            } else if runtimeMode == .live {
+                if raw.cppc.available && (!raw.cppc.enabled || raw.cppc.maxPerf < 37) {
+                    // Self-heal if CPPC MSR was reset to en=0 (e.g. post-sleep/BIOS reset)
+                    let healMax = max(CPPCMapper.minPerf, min(CPPCMapper.maxPerf, maxPerfValue))
+                    hardware.writeCPPCAsync(minPerf: 37, maxPerf: healMax, epp: eppValue)
+                }
+                if raw.ecpl.available && raw.ecpl.ospl == 0 && powerLimitW >= 15 && powerLimitW <= 55 && (now - lastECPLHealTime) >= 15.0 {
+                    // Self-heal HP EC silent ECPL reset back to ospl=0
+                    lastECPLHealTime = now
+                    hardware.writeECPowerLimitAsync(watts: powerLimitW)
+                }
+                let plan = DeepPowerPolicyResolver.resolve(
+                    deepPowerOptEnabled: deepPowerOptEnabled,
+                    igpuDynamicClockEnabled: igpuDynamicClockEnabled,
+                    gpuMode: gpuMode,
+                    onAC: raw.battery.onAC,
+                    perfProfile: perfProfile,
+                    batteryRefreshPolicy: batteryRefreshPolicy,
+                    savedACRefreshHz: savedACRefreshHz
+                )
+                let cc6Drift = (raw.rtCstate != nil && raw.rtCstate != plan.cc6)
+                let aspmDrift = (raw.aspmLevel != nil && raw.aspmLevel != plan.aspm)
+                let gfxDrift = (gpuMode != .discrete && raw.gfxMaxMHz != nil && raw.gfxMaxMHz != plan.gfxMaxMHz)
+                if (cc6Drift || aspmDrift || gfxDrift) && (now - lastPowerOptHealTime) >= 20.0 {
+                    lastPowerOptHealTime = now
+                    hardware.setPowerOptAsync(cc6: plan.cc6, aspm: plan.aspm, gfxMaxMHz: plan.gfxMaxMHz)
+                }
             }
 
             if let ba = raw.ec0xBAValue {
@@ -302,11 +365,34 @@ final class AppStore: ObservableObject {
             triggerAlert(.fanLocked, presentModal: true)
         }
 
-        // 4. Live AC <-> Battery transition handling
-        if let prevAC = lastObservedOnAC, prevAC != raw.battery.onAC {
-            handlePowerSourceTransition(onAC: raw.battery.onAC)
+        // 4. Live AC <-> Battery transition handling (3s debounce filters 1s PMIO EC glitches)
+        if let prevAC = lastObservedOnAC {
+            if prevAC != raw.battery.onAC {
+                if pendingPowerSourceTarget != raw.battery.onAC {
+                    pendingPowerSourceWork?.cancel()
+                    pendingPowerSourceTarget = raw.battery.onAC
+                    let targetAC = raw.battery.onAC
+                    let work = DispatchWorkItem { [weak self] in
+                        Task { @MainActor [weak self] in
+                            guard let self, !self.isSleeping else { return }
+                            self.pendingPowerSourceWork = nil
+                            self.pendingPowerSourceTarget = nil
+                            guard self.telemetry.onAC == targetAC else { return }
+                            self.lastObservedOnAC = targetAC
+                            self.handlePowerSourceTransition(onAC: targetAC)
+                        }
+                    }
+                    pendingPowerSourceWork = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: work)
+                }
+            } else if pendingPowerSourceTarget != nil {
+                pendingPowerSourceWork?.cancel()
+                pendingPowerSourceWork = nil
+                pendingPowerSourceTarget = nil
+            }
+        } else {
+            lastObservedOnAC = raw.battery.onAC
         }
-        lastObservedOnAC = raw.battery.onAC
     }
 
     private func inferPerfProfile(maxPerf: Int) -> PerfProfile {
@@ -336,6 +422,9 @@ final class AppStore: ObservableObject {
         guard runtimeMode != .mock else { return }
         if isSleeping { return }
         isSleeping = true
+        pendingPowerSourceWork?.cancel()
+        pendingPowerSourceWork = nil
+        pendingPowerSourceTarget = nil
         wakeWorkItem?.cancel()
         wakeWorkItem = nil
         pollTimer?.invalidate()
@@ -382,6 +471,7 @@ final class AppStore: ObservableObject {
                         )
                         if self.runtimeMode == .live {
                             self.applyPerfProfileToHardware(resolved, persistAsAC: false)
+                            self.applyDeepPowerOptimization(applyRefresh: true)
                         }
                         self.startLivePolling(visible: self.isPanelVisible)
                         self.triggerOneLivePoll(full: self.isPanelVisible)
@@ -396,16 +486,38 @@ final class AppStore: ObservableObject {
     // MARK: - All-Path Safe Fan Auto-Reset (Shutdown / Termination / SIGTERM / SIGINT)
 
     private func handlePowerSourceTransition(onAC: Bool) {
-        guard batteryAutoPolicyEnabled else { return }
-        let target = WakePolicyResolver.targetProfileAfterWake(
-            onAC: onAC,
-            acProfile: savedACProfile,
-            batteryAutoPolicyEnabled: batteryAutoPolicyEnabled,
-            batteryAutoProfile: batteryAutoProfile
+        if batteryAutoPolicyEnabled {
+            let target = WakePolicyResolver.targetProfileAfterWake(
+                onAC: onAC,
+                acProfile: savedACProfile,
+                batteryAutoPolicyEnabled: batteryAutoPolicyEnabled,
+                batteryAutoProfile: batteryAutoProfile
+            )
+            if runtimeMode == .live {
+                applyPerfProfileToHardware(target, persistAsAC: false)
+                showToast(onAC ? "已接通电源 · 恢复「\(target.label)」" : "已切至电池 · 自动切「\(target.label)」")
+            }
+        }
+        applyDeepPowerOptimization(applyRefresh: true)
+    }
+
+    func applyDeepPowerOptimization(applyRefresh: Bool) {
+        guard runtimeMode == .live else { return }
+        let plan = DeepPowerPolicyResolver.resolve(
+            deepPowerOptEnabled: deepPowerOptEnabled,
+            igpuDynamicClockEnabled: igpuDynamicClockEnabled,
+            gpuMode: gpuMode,
+            onAC: telemetry.onAC,
+            perfProfile: perfProfile,
+            batteryRefreshPolicy: batteryRefreshPolicy,
+            savedACRefreshHz: savedACRefreshHz
         )
-        if runtimeMode == .live {
-            applyPerfProfileToHardware(target, persistAsAC: false)
-            showToast(onAC ? "已接通电源 · 恢复「\(target.label)」" : "已切至电池 · 自动切「\(target.label)」")
+        lastPowerOptHealTime = Date().timeIntervalSinceReferenceDate
+        hardware.setPowerOptAsync(cc6: plan.cc6, aspm: plan.aspm, gfxMaxMHz: plan.gfxMaxMHz)
+        if applyRefresh, let hz = plan.targetRefreshHz {
+            if hardware.setMainDisplayRefreshHz(hz) {
+                telemetry.displayRefreshHz = hz
+            }
         }
     }
 
@@ -462,6 +574,7 @@ final class AppStore: ObservableObject {
             hardware.writeCPPCAsync(minPerf: 37, maxPerf: maxPerfValue, epp: eppValue)
             hardware.writeECPowerLimitAsync(watts: powerLimitW)
             SharedStateSync.saveModeProfile(profile, readOnly: false)
+            applyDeepPowerOptimization(applyRefresh: false)
         }
     }
 

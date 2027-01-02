@@ -59,6 +59,9 @@ struct RawHardwarePoll: Sendable {
     var ecpl = RawECPLReading()
     var hasFanHeartbeat: Bool = false
     var lidWakeEnabled: Bool = true
+    var rtCstate: Int? = nil
+    var aspmLevel: Int? = nil
+    var gfxMaxMHz: Int? = nil
 
     var cpuMHz: Double? = nil
     var cpuPowerW: Double? = nil
@@ -325,6 +328,9 @@ final class HardwareTelemetry: @unchecked Sendable {
         if let ecplRaw = readSysctlString("kern.ecpl") {
             out.ecpl = HardwareParsers.parseECPL(ecplRaw)
         }
+        out.rtCstate = readSysctlInt("kern.s0halt_rt_cstate")
+        out.aspmLevel = readSysctlInt("kern.s0halt_aspm_en")
+        out.gfxMaxMHz = readSysctlInt("kern.s0halt_gfx_max_mhz")
 
         // 5. Memory + Pressure
         let mem = readMemory()
@@ -435,6 +441,28 @@ final class HardwareTelemetry: @unchecked Sendable {
         return hz > 0.5 ? Int(hz.rounded()) : 0
     }
 
+    @discardableResult
+    func setMainDisplayRefreshHz(_ targetHz: Int) -> Bool {
+        guard !readOnly, targetHz >= 50 else { return false }
+        let did = CGMainDisplayID()
+        guard let cur = CGDisplayCopyDisplayMode(did) else { return false }
+        let curHz = cur.refreshRate
+        if abs(curHz - Double(targetHz)) < 1.5 {
+            return true
+        }
+        guard let modes = CGDisplayCopyAllDisplayModes(did, nil) as? [CGDisplayMode] else { return false }
+        for mode in modes {
+            if mode.width == cur.width &&
+               mode.height == cur.height &&
+               mode.pixelWidth == cur.pixelWidth &&
+               mode.pixelHeight == cur.pixelHeight &&
+               abs(mode.refreshRate - Double(targetHz)) < 1.5 {
+                return CGDisplaySetDisplayMode(did, mode, nil) == .success
+            }
+        }
+        return false
+    }
+
     // MARK: - Serialized Hardware Writes (Strictly Gated by !readOnly)
 
     func writeCPPCAsync(minPerf: Int, maxPerf: Int, epp: Int, completion: (@Sendable (Bool) -> Void)? = nil) {
@@ -487,6 +515,14 @@ final class HardwareTelemetry: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self else { return }
             let res = self.helper.setDGPUOff(enabled)
+            completion?(res)
+        }
+    }
+
+    func setPowerOptAsync(cc6: Int, aspm: Int, gfxMaxMHz: Int, completion: (@Sendable (HelperResult) -> Void)? = nil) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            let res = self.helper.setPowerOpt(cc6: cc6, aspm: aspm, gfxMaxMHz: gfxMaxMHz)
             completion?(res)
         }
     }

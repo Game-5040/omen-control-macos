@@ -69,11 +69,69 @@ enum PerfProfile: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var defaultPowerLimitW: Int {
         switch self {
-        case .eco: return 35       // 9955HX IOD + 610M floor ~24-28W; <30W chokes CPU to 0.61 GHz
+        case .eco: return 28       // 9955HX IOD+610M(600MHz) floor ~19W; 28W caps load without 603MHz starvation
         case .office: return 42
         case .balanced: return 48
         case .turbo: return 55
         }
+    }
+}
+
+enum BatteryRefreshPolicy: Int, CaseIterable, Identifiable, Codable, Sendable {
+    case keep = 0
+    case hz120 = 120
+    case hz60 = 60
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .keep: return "原样"
+        case .hz120: return "120Hz"
+        case .hz60: return "60Hz"
+        }
+    }
+}
+
+struct DeepPowerPlan: Equatable, Sendable {
+    let cc6: Int
+    let aspm: Int
+    let gfxMaxMHz: Int
+    let targetRefreshHz: Int?
+}
+
+enum DeepPowerPolicyResolver {
+    static func resolve(
+        deepPowerOptEnabled: Bool,
+        igpuDynamicClockEnabled: Bool,
+        gpuMode: GPUMode,
+        onAC: Bool,
+        perfProfile: PerfProfile,
+        batteryRefreshPolicy: BatteryRefreshPolicy,
+        savedACRefreshHz: Int
+    ) -> DeepPowerPlan {
+        let cc6 = deepPowerOptEnabled ? 1 : 0
+        let aspm = deepPowerOptEnabled ? 2 : 0
+        let gfxMaxMHz: Int
+        if gpuMode == .discrete {
+            gfxMaxMHz = 0
+        } else if igpuDynamicClockEnabled && (!onAC || perfProfile == .eco) {
+            gfxMaxMHz = 600
+        } else {
+            gfxMaxMHz = 0
+        }
+        let targetRefreshHz: Int?
+        switch batteryRefreshPolicy {
+        case .keep:
+            targetRefreshHz = nil
+        case .hz120, .hz60:
+            if !onAC {
+                targetRefreshHz = batteryRefreshPolicy.rawValue
+            } else {
+                targetRefreshHz = savedACRefreshHz >= 60 ? savedACRefreshHz : 240
+            }
+        }
+        return DeepPowerPlan(cc6: cc6, aspm: aspm, gfxMaxMHz: gfxMaxMHz, targetRefreshHz: targetRefreshHz)
     }
 }
 

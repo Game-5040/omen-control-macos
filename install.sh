@@ -466,8 +466,33 @@ cmd_upgrade() {
         echo "ERROR: ${APP_DST} 尚未安装，请先运行 sudo bash \"${SCRIPT_DIR}/install.sh\" install" >&2
         exit 1
     fi
-    if [[ ! -w "${APP_DST}" && "$(/usr/bin/id -u)" -ne 0 ]]; then
+    local need_helper_update=0
+    if [[ -f "${HELPER_SRC}" ]]; then
+        if [[ ! -f "${HELPER_DST}" ]] || ! /usr/bin/cmp -s "${HELPER_SRC}" "${HELPER_DST}"; then
+            need_helper_update=1
+        fi
+    fi
+    if [[ "${need_helper_update}" -eq 1 || ! -w "${APP_DST}" ]] && [[ "$(/usr/bin/id -u)" -ne 0 ]]; then
         need_root "upgrade"
+    fi
+
+    if [[ "${need_helper_update}" -eq 1 ]]; then
+        /bin/bash -n "${HELPER_SRC}" || { echo "ERROR: helper 语法校验失败" >&2; exit 1; }
+        local hbak="${BACKUP_ROOT}/helper-bak-$(/bin/date +%Y%m%d-%H%M%S)"
+        /bin/mkdir -p "${BACKUP_ROOT}"
+        if [[ -f "${HELPER_DST}" ]]; then
+            /bin/cp -p "${HELPER_DST}" "${hbak}"
+        fi
+        /bin/cp -f "${HELPER_SRC}" "${HELPER_DST}.tmp"
+        /usr/sbin/chown root:wheel "${HELPER_DST}.tmp"
+        /bin/chmod 0755 "${HELPER_DST}.tmp"
+        /bin/mv -f "${HELPER_DST}.tmp" "${HELPER_DST}"
+        if ! /usr/bin/cmp -s "${HELPER_SRC}" "${HELPER_DST}"; then
+            if [[ -f "${hbak}" ]]; then /bin/cp -p "${hbak}" "${HELPER_DST}"; fi
+            echo "ERROR: helper 写入校验失败，已回滚" >&2
+            exit 1
+        fi
+        echo "[upgrade] 已同步更新特权 Helper -> ${HELPER_DST} (0755 root:wheel)"
     fi
 
     bootout_plist "gui" "${AGENT_PLIST}" "${AGENT_LABEL}"
@@ -477,6 +502,9 @@ cmd_upgrade() {
 
     /bin/rm -rf "${APP_DST}"
     /usr/bin/ditto "${APP_SRC}" "${APP_DST}"
+    if [[ "$(/usr/bin/id -u)" -eq 0 ]]; then
+        /usr/sbin/chown -R "${REAL_USER}:staff" "${APP_DST}"
+    fi
     /usr/bin/touch "${APP_DST}"
     /usr/bin/codesign --verify --strict "${APP_DST}" >/dev/null
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${APP_DST}" >/dev/null 2>&1 || true

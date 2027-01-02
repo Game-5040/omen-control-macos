@@ -37,14 +37,15 @@ Zero Electron / zero WebView. Unifies **CPU CPPC frequency ceiling & EC power li
   2. Delayed takeover (`≥2` valid samples) & zero blind writes in `EC Auto`;
   3. `5..110°C` EC `0x57` dirty-read filter + 3-sample overheat confirmation;
   4. EMA smoothing + asymmetric hysteresis + official `ECFanPMIO 2.0` `≥10 s` re-entry throttle + automatic EC `srp1` silent-drift recovery.
-  - Registers `IORegisterForSystemPower` (`kIOMessageSystemWillSleep`), `NSWorkspace.willSleepNotification`, `willPowerOffNotification`, and `SIGTERM`/`SIGINT` to suspend queued fan writes and verify `ctrl=0x00 / manual=0` before S0ix sleep or shutdown; debounces wake power-state re-evaluation by `1.8 s`.
+  - Registers `IORegisterForSystemPower` (`kIOMessageSystemWillSleep`), `NSWorkspace.willSleepNotification`, `willPowerOffNotification`, and `SIGTERM`/`SIGINT` to suspend queued fan writes and verify `ctrl=0x00 / manual=0` before S0ix sleep or shutdown; debounces wake power-state re-evaluation by `1.8 s` and AC/battery transitions by `3 s` (`v1.0.3`), auto-heals silent `kern.ecpl` resets (`ospl=0`), and tunes Eco PL to `28 W`.
+- **Deep Power Optimization Engine (`v1.0.3`, with `SleepHalt v2.13.5`)**: Adds UI toggles in *Power & Sleep* for **Runtime AMD CC6 + 17/17-Link PCIe ASPM L1**, **610M 600 MHz Battery/Eco Downclock**, and **Auto Battery Refresh-Rate Step-Down (`Keep / 120 Hz / 60 Hz`)**, cutting pure-battery iGPU desktop power from `56.2 W` to **`37.9 W` (-32.6%)**.
 - **Embedded WidgetKit Extension**: `OMENWidget.appex` displays live CPU temperature, fan RPM, CPU power, and GPU mode, opening the dashboard via `omencontrol://dashboard` (backward-compatible with `cpuctl://dashboard`).
 
 ---
 
 ## Build & Install
 
-> **Prebuilt Binary**: Download `OMEN-Control-v1.0.2-macos26-x86_64.zip` from [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases), unzip, and run `sudo bash install.sh install` directly (no Xcode required). To build from source:
+> **Prebuilt Binary**: Download the latest release zip from [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases) (current source **`v1.0.3`**), unzip, and run `sudo bash install.sh install` directly (no Xcode required). To build from source:
 
 ```bash
 # 1. Build app + WidgetKit extension + macOS 26 Light/Dark/Clear icons

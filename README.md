@@ -51,7 +51,8 @@
   3. **`EC 0x57` 脏读过滤 + 连续确认**：丢弃 `5..110°C` 外脏读（如 `0xF2 = 242°C`），连续 3 次 `≥92°C` 才触发高温告警；
   4. **EMA 平滑 + 非对称迟滞 + `srp1` 偏移追平**：升档 3 s / 降档 8 s + `2°C` 死区 + 官方 `ECFanPMIO 2.0` `≥10 s` 重进节流，并自动检测 HP EC 静默篡改 `0x34/0x35 (srp1)` 后自动重下发拉回目标转速。
 - **S0ix 睡眠停扇 & 跨系统防残留**：通过 `IORegisterForSystemPower`（`kIOMessageSystemWillSleep`）+ `NSWorkspace.willSleepNotification` + `willPowerOffNotification` + `SIGTERM`/`SIGINT`，在入睡/关机/切卡重启前先在串行写队列内封锁写入、同步归还 `EC auto (ctrl=0x00, manual=0)` 并读回确认（最多重试 3 次），确保 `SleepHalt.kext` S0ix 睡眠正常停转 0 RPM 且进 Windows 无手动位残留。
-- **睡醒电源状态重判防抖**：唤醒后延迟 `1.8 s` 待电池状态稳定，按真实 AC / 电池状态套用对应档位，不盲切 AC 也不关闭 `CPB`。
+- **睡醒电源状态重判 & 插拔电源 3 秒防抖（`v1.0.3`）**：唤醒后延迟 `1.8 s` 待电池状态稳定，AC/电池切换增加 3 s 防抖过滤 EC 瞬态毛刺；自动检测并自愈 `kern.ecpl` 静默归零（`ospl=0`），节能档默认功耗墙调优至 `28 W`。
+- **深度省电引擎（`v1.0.3`，配合 `SleepHalt v2.13.5`）**：在「高级电源与睡眠」面板新增 **运行期 AMD CC6 + 全机 17/17 链路 PCIe ASPM L1**、**610M 离电/节能 600 MHz 动态降频** 与 **离电自动降刷（原样 / 120 Hz / 60 Hz）**，纯电池核显桌面功耗从 `56.2 W` 直降至 **`37.9 W`（-32.6%）**。
 
 ---
 
@@ -66,7 +67,7 @@
 
 ## 快速构建与安装
 
-> **直接下载预编译版本**：前往 [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases) 下载 `OMEN-Control-v1.0.2-macos26-x86_64.zip` 解压后，直接执行 `sudo bash install.sh install` 即可（无需 Xcode）。如需从源码构建，请按以下步骤执行：
+> **直接下载预编译版本**：前往 [GitHub Releases](https://github.com/Game-5040/omen-control-macos/releases) 下载最新预编译包（当前源码版本 **`v1.0.3`**）解压后，直接执行 `sudo bash install.sh install` 即可（无需 Xcode）。如需从源码构建，请按以下步骤执行：
 
 ```bash
 # 1. 编译主程序 + WidgetKit 小组件 + macOS 26 三外观液态玻璃图标（ad-hoc 签名）

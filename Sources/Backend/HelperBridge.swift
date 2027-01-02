@@ -57,6 +57,10 @@ final class HelperBridge: @unchecked Sendable {
         run(["set-dgpu-off", enabled ? "1" : "0"])
     }
 
+    func setPowerOpt(cc6: Int, aspm: Int, gfxMaxMHz: Int) -> HelperResult {
+        run(["set-power-opt", "\(cc6)", "\(aspm)", "\(gfxMaxMHz)"])
+    }
+
     func switchGPU(to mode: GPUMode) -> HelperResult {
         run(["switch-gpu", mode.rawValue])
     }
